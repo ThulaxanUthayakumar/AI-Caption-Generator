@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>AI Image Caption Generator</title>
+
+  <!--
+  ============================================================
+  WHAT IS THIS FILE?
+  This is a single HTML file that contains:
+    1. HTML  → Structure (what you see)
+    2. CSS   → Styles (how it looks)
+    3. JS    → Logic (how it works)
+
+  You can open this file directly in any browser. No server needed!
+  ============================================================
+  -->
+
+  <style>
+    /* =============================================
+       CSS BASICS
+       - We use "variables" (--name) so we can reuse colors easily
+       - This makes it easy to change the whole theme in one place
+    ============================================= */
+
+    :root {
+      --bg: #0f0f11;
+      --surface: #1a1a1f;
+      --surface2: #22222a;
+      --border: rgba(255,255,255,0.08);
+      --accent: #7c6af7;
+      --accent-light: #a89cf9;
+      --text: #f0eeff;
+      --muted: #888899;
+      --success: #4ade80;
+      --error: #f87171;
+      --radius: 14px;
+    }
+
+    /* Reset: remove default browser margins/padding */
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      padding: 2rem 1rem;
+    }
+
+    /* =============================================
+       LAYOUT
+       max-width keeps content readable on wide screens
+    ============================================= */
+    .container {
+      width: 100%;
+      max-width: 680px;
+    }
+
+    /* Header */
+    .header {
+      text-align: center;
+      margin-bottom: 2rem;
+    }
+
+    .header h1 {
+      font-size: 2rem;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+      background: linear-gradient(135deg, #fff 30%, var(--accent-light));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .header p {
+      color: var(--muted);
+      margin-top: 6px;
+      font-size: 0.95rem;
+    }
+
+    /* Card: a reusable box component */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.5rem;
+      margin-bottom: 1.25rem;
+    }
+
+    .section-label {
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin-bottom: 0.75rem;
+    }
+
+    /* =============================================
+       TONE SELECTOR BUTTONS
+       We use flex to lay them out in a row
+    ============================================= */
+    .tone-group {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .tone-btn {
+      padding: 6px 16px;
+      border-radius: 999px;       /* Makes it a "pill" shape */
+      border: 1px solid var(--border);
+      background: var(--surface2);
+      color: var(--muted);
+      font-size: 0.85rem;
+      cursor: pointer;
+      transition: all 0.2s;       /* Smooth animation on hover */
+    }
+
+    .tone-btn:hover {
+      border-color: var(--accent);
+      color: var(--text);
+    }
+
+    /* .active is added by JavaScript when a button is clicked */
+    .tone-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    /* =============================================
+       UPLOAD ZONE (Drag & Drop area)
+    ============================================= */
+    .upload-zone {
+      border: 1.5px dashed rgba(124, 106, 247, 0.35);
+      border-radius: var(--radius);
+      padding: 2.5rem;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.2s;
+      background: rgba(124,106,247,0.03);
+      position: relative;       /* Needed for the preview image overlay */
+    }
+
+    .upload-zone:hover {
+      border-color: var(--accent);
+      background: rgba(124,106,247,0.07);
+    }
+
+    /* Applied by JS when user drags a file over the zone */
+    .upload-zone.dragover {
+      border-color: var(--accent);
+      background: rgba(124,106,247,0.12);
+      transform: scale(1.01);
+    }
+
+    .upload-icon { font-size: 2rem; margin-bottom: 0.5rem; opacity: 0.5; }
+    .upload-text { color: var(--muted); font-size: 0.9rem; }
+    .upload-hint { color: rgba(255,255,255,0.2); font-size: 0.78rem; margin-top: 4px; }
+
+    /* Preview image shown after file is selected */
+    #preview-img {
+      max-width: 100%;
+      max-height: 280px;
+      border-radius: 10px;
+      object-fit: contain;
+      display: none;         /* Hidden until an image is uploaded */
+    }
+
+    /* =============================================
+       ACTION BUTTON
+    ============================================= */
+    .btn-generate {
+      width: 100%;
+      padding: 14px;
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: var(--radius);
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .btn-generate:hover:not(:disabled) {
+      background: var(--accent-light);
+      transform: translateY(-1px);
+    }
+
+    .btn-generate:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    /* =============================================
+       LOADING SPINNER (shown while AI is thinking)
+       Pure CSS animation using @keyframes
+    ============================================= */
+    .spinner {
+      width: 18px;
+      height: 18px;
+      border: 2px solid rgba(255,255,255,0.3);
+      border-top-color: white;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    /* =============================================
+       RESULT SECTION (hidden until AI responds)
+    ============================================= */
+    #result-area {
+      display: none;           /* Hidden by default, shown by JS */
+      animation: fadeIn 0.4s ease;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .caption-output {
+      font-size: 1.05rem;
+      line-height: 1.7;
+      color: var(--text);
+      padding: 1rem 0;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 1rem;
+    }
+
+    /* Tags row */
+    .tags-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 1rem;
+    }
+
+    .tag {
+      background: rgba(124,106,247,0.12);
+      border: 1px solid rgba(124,106,247,0.25);
+      color: var(--accent-light);
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+    }
+
+    /* Copy button */
+    .btn-copy {
+      padding: 8px 18px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface2);
+      color: var(--muted);
+      font-size: 0.85rem;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .btn-copy:hover { color: var(--text); border-color: var(--accent); }
+    .btn-copy.copied { color: var(--success); border-color: var(--success); }
+
+    /* Error message */
+    .error-msg {
+      color: var(--error);
+      font-size: 0.85rem;
+      margin-top: 8px;
+      display: none;
+    }
+
+    /* Footer tip */
+    .tip {
+      text-align: center;
+      font-size: 0.8rem;
+      color: rgba(255,255,255,0.2);
+      margin-top: 1.5rem;
+    }
+  </style>
+</head>
+
+<body>
+
+  <div class="container">
+
+    <!-- ============ HEADER ============ -->
+    <div class="header">
+      <h1>✦ Caption AI</h1>
+      <p>Upload an image → AI writes the perfect caption</p>
+    </div>
+
+    <!-- ============ TONE SELECTOR ============ -->
+    <div class="card">
+      <div class="section-label">Choose tone</div>
+      <div class="tone-group">
+        <!--
+          Each button calls setTone(this, 'toneName') when clicked.
+          'this' = the button element itself
+          The first button starts with class="active"
+        -->
+        <button class="tone-btn active"  onclick="setTone(this, 'descriptive')">Descriptive</button>
+        <button class="tone-btn"         onclick="setTone(this, 'poetic')">Poetic</button>
+        <button class="tone-btn"         onclick="setTone(this, 'funny')">Funny</button>
+        <button class="tone-btn"         onclick="setTone(this, 'professional')">Professional</button>
+        <button class="tone-btn"         onclick="setTone(this, 'social media')">Social media</button>
+      </div>
+    </div>
+
+    <!-- ============ UPLOAD ZONE ============ -->
+    <div class="card" style="padding: 0; overflow: hidden;">
+      <div
+        class="upload-zone"
+        id="drop-zone"
+        onclick="document.getElementById('file-input').click()"
+        ondragover="handleDragOver(event)"
+        ondragleave="handleDragLeave(event)"
+        ondrop="handleDrop(event)"
+      >
+        <!-- This content hides when image is uploaded -->
+        <div id="upload-placeholder">
+          <div class="upload-icon">⬆</div>
+          <div class="upload-text">Click to upload or drag & drop</div>
+          <div class="upload-hint">JPG · PNG · WEBP · GIF</div>
+        </div>
+
+        <!-- Preview image (hidden initially) -->
+        <img id="preview-img" src="" alt="Preview" />
+      </div>
+
+      <!--
+        type="file" input is hidden visually.
+        The upload-zone above clicks it on behalf of the user.
+        accept="image/*" means only image files are allowed.
+      -->
+      <input
+        type="file"
+        id="file-input"
+        accept="image/*"
+        style="display:none;"
+        onchange="handleFileSelect(this.files[0])"
+      />
+    </div>
+
+    <!-- ============ GENERATE BUTTON ============ -->
+    <button class="btn-generate" id="gen-btn" onclick="generateCaption()">
+      Generate caption
+    </button>
+    <div class="error-msg" id="error-msg"></div>
+
+    <!-- ============ RESULT AREA ============ -->
+    <!--
+      This section is hidden (display:none) until the AI responds.
+      JavaScript will show it and fill in the caption + tags.
+    -->
+    <div id="result-area">
+      <div class="card">
+        <div class="section-label">AI-generated caption</div>
+        <div class="caption-output" id="caption-text"></div>
+        <div class="tags-row" id="tags-row"></div>
+        <button class="btn-copy" id="copy-btn" onclick="copyCaption()">Copy caption</button>
+      </div>
+    </div>
+
+    <div class="tip">Created by Thulaxan</div>
+
+  </div><!-- end .container -->
+
+
+  <!-- ============================================================
+    JAVASCRIPT SECTION
+    This is the brain of the app. It:
+      1. Stores state (what tone, what image)
+      2. Handles user actions (click, drag, drop)
+      3. Calls the AI API
+      4. Updates the page with results
+  ============================================================ -->
+  <script>
+
+    // =============================================
+    // STEP 1: STATE VARIABLES
+    // These are like "memory" — they remember the current state
+    // =============================================
+
+    let selectedTone = 'descriptive';  // Current tone selected
+    let imageBase64  = null;           // The image data (encoded as text)
+    let imageMimeType = null;          // Image type e.g. "image/jpeg"
+
+
+    // =============================================
+    // STEP 2: TONE SELECTION
+    // When user clicks a tone button, this function runs
+    // =============================================
+
+    function setTone(clickedButton, tone) {
+      // Remove 'active' from ALL tone buttons
+      document.querySelectorAll('.tone-btn').forEach(btn => {
+        btn.classList.remove('active');
+      });
+
+      // Add 'active' only to the button that was clicked
+      clickedButton.classList.add('active');
+
+      // Save the selected tone in our variable
+      selectedTone = tone;
+
+      console.log('Tone selected:', tone); // Useful for debugging
+    }
+
+
+    // =============================================
+    // STEP 3: DRAG & DROP HANDLERS
+    // These handle when user drags a file over the upload zone
+    // =============================================
+
+    function handleDragOver(event) {
+      event.preventDefault(); // MUST call this to allow drop
+      document.getElementById('drop-zone').classList.add('dragover');
+    }
+
+    function handleDragLeave(event) {
+      document.getElementById('drop-zone').classList.remove('dragover');
+    }
+
+    function handleDrop(event) {
+      event.preventDefault();
+      document.getElementById('drop-zone').classList.remove('dragover');
+
+      // Get the dropped file (first one only)
+      const file = event.dataTransfer.files[0];
+
+      // Check if it's an image
+      if (file && file.type.startsWith('image/')) {
+        handleFileSelect(file);
+      } else {
+        showError('Please drop an image file.');
+      }
+    }
+
+
+    // =============================================
+    // STEP 4: FILE READING
+    // Converts the image file into Base64 text
+    // Base64 = a way to send binary files as text strings
+    // =============================================
+
+    function handleFileSelect(file) {
+      if (!file) return;
+
+      imageMimeType = file.type || 'image/jpeg';
+
+      // FileReader is a built-in browser tool for reading files
+      const reader = new FileReader();
+
+      // This function runs AFTER the file is read
+      reader.onload = function(event) {
+        const dataURL = event.target.result;
+        // dataURL looks like: "data:image/jpeg;base64,/9j/4AAQ..."
+        // We only want the part after the comma (the actual Base64 data)
+        imageBase64 = dataURL.split(',')[1];
+
+        // Show the preview image
+        const img = document.getElementById('preview-img');
+        img.src = dataURL;
+        img.style.display = 'block';
+
+        // Hide the upload placeholder text
+        document.getElementById('upload-placeholder').style.display = 'none';
+
+        // Clear any previous results
+        document.getElementById('result-area').style.display = 'none';
+        hideError();
+      };
+
+      // Start reading the file as a Data URL (Base64)
+      reader.readAsDataURL(file);
+    }
+
+
+    // =============================================
+    // STEP 5: API CALL (The core of the app!)
+    // This sends the image to Claude AI and gets a caption back
+    //
+    // KEY CONCEPTS:
+    //   async/await = modern way to handle async operations
+    //   fetch()     = built-in browser function to make HTTP requests
+    //   JSON        = data format used to communicate with APIs
+    // =============================================
+
+    async function generateCaption() {
+      // Validation: make sure an image was uploaded
+      if (!imageBase64) {
+        showError('Please upload an image first.');
+        return;
+      }
+
+      hideError();
+      setLoadingState(true);
+
+      try {
+        // --- BUILD THE PROMPT ---
+        // This is the instruction we give to Claude AI
+        const prompt = `You are an expert image captioning assistant.
+Look at this image carefully and generate:
+1. A ${selectedTone} caption (1-2 sentences, vivid and engaging)
+2. Exactly 5 relevant hashtag tags
+
+IMPORTANT: Respond ONLY with valid JSON. No extra text, no markdown, no code fences.
+Use this exact format:
+{"caption": "your caption here", "tags": ["tag1", "tag2", "tag3", "tag4", "tag5"]}`;
+
+        // --- MAKE THE API CALL ---
+        // fetch() sends an HTTP POST request to the Anthropic API
+        const response = await fetch('https://api.anthropic.com/v1/messages', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+            // Note: API key is handled automatically in this environment
+          },
+          body: JSON.stringify({
+            model: 'claude-sonnet-4-20250514',  // Which AI model to use
+            max_tokens: 1000,                    // Max length of the response
+
+            // The messages array is the "conversation" with the AI
+            messages: [
+              {
+                role: 'user',
+                content: [
+                  // First: the image
+                  {
+                    type: 'image',
+                    source: {
+                      type: 'base64',
+                      media_type: imageMimeType,   // e.g. "image/jpeg"
+                      data: imageBase64            // The image data
+                    }
+                  },
+                  // Second: the text instruction
+                  {
+                    type: 'text',
+                    text: prompt
+                  }
+                ]
+              }
+            ]
+          })
+        });
+
+        // --- PARSE THE RESPONSE ---
+        // response.json() converts the API response from JSON text to a JS object
+        const data = await response.json();
+
+        // The AI response is in data.content[0].text
+        // It might have markdown backticks, so we clean those out
+        const rawText = data.content
+          .map(block => block.text || '')
+          .join('');
+
+        const cleanText = rawText.replace(/```json|```/g, '').trim();
+
+        // Parse the JSON string into a JavaScript object
+        const result = JSON.parse(cleanText);
+
+        // --- UPDATE THE UI ---
+        displayResult(result.caption, result.tags);
+
+      } catch (error) {
+        // If anything went wrong, show an error message
+        console.error('Error:', error);
+        showError('Something went wrong. Please try again.');
+      }
+
+      setLoadingState(false);
+    }
+
+
+    // =============================================
+    // STEP 6: DISPLAY RESULTS
+    // Updates the HTML with the AI's response
+    // =============================================
+
+    function displayResult(caption, tags) {
+      // Fill in the caption text
+      document.getElementById('caption-text').textContent = caption;
+
+      // Build the tags HTML
+      // .map() transforms each tag into an HTML string
+      // .join('') combines them all into one string
+      const tagsHTML = tags
+        .map(tag => `<span class="tag">#${tag.replace(/^#/, '')}</span>`)
+        .join('');
+
+      document.getElementById('tags-row').innerHTML = tagsHTML;
+
+      // Show the result area (it was hidden with display:none)
+      const resultArea = document.getElementById('result-area');
+      resultArea.style.display = 'block';
+
+      // Scroll to the result smoothly
+      resultArea.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+
+    // =============================================
+    // STEP 7: COPY TO CLIPBOARD
+    // =============================================
+
+    function copyCaption() {
+      const caption = document.getElementById('caption-text').textContent;
+
+      // navigator.clipboard is the modern browser API for copying text
+      navigator.clipboard.writeText(caption).then(() => {
+        const btn = document.getElementById('copy-btn');
+        btn.textContent = 'Copied!';
+        btn.classList.add('copied');
+
+        // Reset button after 2 seconds
+        setTimeout(() => {
+          btn.textContent = 'Copy caption';
+          btn.classList.remove('copied');
+        }, 2000);
+      });
+    }
+
+
+    // =============================================
+    // HELPER FUNCTIONS
+    // Small reusable functions used throughout the code
+    // =============================================
+
+    // Show/hide loading state on the generate button
+    function setLoadingState(isLoading) {
+      const btn = document.getElementById('gen-btn');
+      if (isLoading) {
+        btn.disabled = true;
+        btn.innerHTML = '<div class="spinner"></div> Analyzing image...';
+      } else {
+        btn.disabled = false;
+        btn.innerHTML = 'Generate caption';
+      }
+    }
+
+    function showError(message) {
+      const el = document.getElementById('error-msg');
+      el.textContent = message;
+      el.style.display = 'block';
+    }
+
+    function hideError() {
+      document.getElementById('error-msg').style.display = 'none';
+    }
+
+  </script>
+</body>
+</html>
